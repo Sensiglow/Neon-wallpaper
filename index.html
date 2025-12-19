@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NeonWall Premium</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Razorpay SDK -->
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: black;
+            color: white;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            overflow: hidden;
+        }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes fade-in-up { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in-up { animation: fade-in-up 0.4s ease-out forwards; }
+        @keyframes pulse-glow { 0% { box-shadow: 0 0 0 0 rgba(0, 229, 255, 0.4); } 70% { box-shadow: 0 0 0 20px rgba(0, 229, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(0, 229, 255, 0); } }
+        .pulse-glow-anim { animation: pulse-glow 2s infinite; }
+    </style>
+</head>
+<body id="body-root" class="bg-black text-white h-screen flex flex-col transition-colors duration-300">
+
+    <!-- SPLASH SCREEN -->
+    <div id="splash-screen" class="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center">
+        <div class="w-24 h-24 rounded-3xl bg-gradient-to-br from-[#121212] to-black border border-[#333] flex items-center justify-center relative overflow-hidden mb-6 pulse-glow-anim">
+            <div class="absolute inset-0 bg-gradient-to-tr from-cyan-500/20 to-purple-500/20 blur-xl"></div>
+            <i data-lucide="image" class="text-white w-12 h-12 relative z-10"></i>
+        </div>
+        <h1 class="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-500 tracking-tight animate-fade-in-up">NeonWall</h1>
+        <p class="text-cyan-400 text-xs uppercase tracking-[0.2em] mt-2">Premium Wallpaper Hub</p>
+        <p id="loading-text" class="text-gray-600 text-[10px] mt-4">Loading Data...</p>
+    </div>
+
+    <!-- NAVBAR -->
+    <div id="navbar" class="hidden fixed top-0 left-0 right-0 h-20 bg-black/95 backdrop-blur-md z-40 flex items-center justify-between px-4 border-b border-[#ffffff0a] transition-colors duration-300">
+        <button id="btn-menu" onclick="toggleMenu()" class="p-2 -ml-2 rounded-full active:bg-[#1F1F1F] transition-colors">
+            <i data-lucide="menu" class="text-white w-6 h-6"></i>
+        </button>
+        <div class="flex flex-col items-center">
+            <span class="font-bold text-lg tracking-wide">NeonWall</span>
+        </div>
+        <div class="flex gap-2 items-center">
+            <div id="nav-coin-pill" class="flex items-center gap-2 bg-[#121212] border border-[#333] px-3 py-1.5 rounded-full transition-colors duration-300">
+                <div class="w-5 h-5 rounded-full bg-yellow-500 flex items-center justify-center shadow-[0_0_10px_rgba(234,179,8,0.5)]">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
+                </div>
+                <span id="nav-coins" class="text-white font-bold text-sm">0</span>
+            </div>
+            <button id="btn-search" onclick="toggleSearch()" class="p-2 -mr-2 rounded-full active:bg-[#1F1F1F] transition-colors">
+                <i data-lucide="search" class="text-white w-6 h-6"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- SEARCH BAR -->
+    <div id="search-bar" class="fixed top-0 left-0 right-0 h-20 bg-black z-[45] flex items-center px-4 hidden animate-fade-in-up border-b border-[#333]">
+        <i data-lucide="search" class="text-gray-400 w-5 h-5 mr-3"></i>
+        <input type="text" id="search-input" placeholder="Search wallpapers..." class="bg-transparent border-none outline-none text-white w-full placeholder-gray-500 h-full">
+        <button onclick="toggleSearch()" class="p-2"><i data-lucide="x" class="text-gray-400 w-5 h-5"></i></button>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div id="sidebar-backdrop" onclick="toggleMenu()" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden opacity-0 transition-opacity duration-300"></div>
+    <div id="sidebar" class="fixed top-0 left-0 bottom-0 w-[280px] bg-[#0a0a0a] border-r border-[#222] z-[60] transform -translate-x-full transition-transform duration-300 flex flex-col">
+        <div class="p-8 flex flex-col h-full">
+            <div class="flex items-center gap-3 mb-10">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-400 to-purple-600 flex items-center justify-center shadow-[0_0_15px_rgba(124,77,255,0.5)]">
+                    <i data-lucide="image" class="text-white w-5 h-5"></i>
+                </div>
+                <div>
+                    <h2 class="text-xl font-bold text-white tracking-wide">NeonWall</h2>
+                    <p class="text-xs text-gray-500 uppercase tracking-widest">Premium</p>
+                </div>
+            </div>
+            <nav class="flex-1 space-y-2" id="sidebar-nav"></nav>
+            <div class="mt-auto pt-6 border-t border-[#222]">
+                <div class="bg-[#121212] p-4 rounded-xl border border-[#222]">
+                    <p class="text-gray-400 text-xs mb-2">Current Balance</p>
+                    <div class="flex items-center gap-2">
+                        <div class="w-6 h-6 rounded-full bg-yellow-500 flex items-center justify-center">
+                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
+                        </div>
+                        <span id="sidebar-coins" class="text-2xl font-bold text-white">0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div id="app-content" class="hidden pt-20 pb-24 px-4 overflow-y-auto h-screen scrollbar-hide animate-fade-in-up"></div>
+
+    <!-- TOAST -->
+    <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 bg-[#1F1F1F]/95 backdrop-blur-md border border-[#333] text-white px-6 py-3 rounded-full shadow-2xl transition-all duration-300 z-[70] flex items-center gap-2 opacity-0 translate-y-10 pointer-events-none whitespace-nowrap">
+        <i data-lucide="check" class="text-green-400 w-4 h-4"></i>
+        <span id="toast-msg" class="text-sm font-medium">Notification</span>
+    </div>
+
+    <!-- SCRIPT START -->
+    <script>
+        // --- AD CONFIGURATION (PUT YOUR LINK HERE) ---
+        const DIRECT_AD_LINK = "YOUR_DIRECT_LINK_HERE"; 
+        
+        // --- FIREBASE CONFIGURATION (REPLACE WITH YOURS) ---
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT_ID.appspot.com",
+            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // --- DATA ---
+        let WALLPAPERS = [];
+        const CATEGORIES = ["All", "Trending", "AMOLED", "Abstract", "Nature", "Anime", "Cyberpunk", "Minimal"];
+
+        // --- STATE ---
+        let state = {
+            screen: 'home',
+            coins: parseInt(localStorage.getItem('coins')) || 250,
+            theme: localStorage.getItem('theme') || 'dark',
+            favorites: JSON.parse(localStorage.getItem('favorites')) || [],
+            downloaded: JSON.parse(localStorage.getItem('downloaded')) || [],
+            activeCategory: 'All',
+            searchQuery: '',
+            dailyClaimed: localStorage.getItem('lastDailyClaim') === new Date().toDateString(),
+            settings: { notifications: true }
+        };
+
+        // --- FETCH DATA ---
+        async function fetchWallpapers() {
+            try {
+                const snapshot = await db.collection('wallpapers').get();
+                WALLPAPERS = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                if(WALLPAPERS.length === 0) {
+                   WALLPAPERS = [
+                       { id: '1', url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe", title: "Liquid Neon", premium: false, category: "Abstract" },
+                       { id: '2', url: "https://images.unsplash.com/photo-1620641788421-7a1c342ea42e", title: "Dark Matter", premium: true, cost: 50, category: "AMOLED" }
+                   ];
+                }
+                initApp();
+            } catch (error) {
+                console.error("Error loading wallpapers:", error);
+                // Try load anyway with empty or cached
+                initApp();
+            }
+        }
+
+        function initApp() {
+            document.getElementById('splash-screen').style.display = 'none';
+            document.getElementById('navbar').classList.remove('hidden');
+            document.getElementById('app-content').classList.remove('hidden');
+            applyTheme(state.theme);
+            history.replaceState({screen: 'home'}, null, "");
+            renderContent();
+            lucide.createIcons();
+        }
+
+        // --- NATIVE BACK BUTTON LOGIC ---
+        window.addEventListener('popstate', (event) => {
+            // Prevent back if Ad Timer is running
+            if (document.getElementById('ad-task-overlay')) {
+                 history.pushState(null, null, ""); // Stay on page
+                 return;
+            }
+
+            if (document.getElementById('preview-overlay')) {
+                closePreview();
+                history.pushState({screen: state.screen}, null, "");
+                return;
+            }
+            const sb = document.getElementById('sidebar');
+            if (!sb.classList.contains('-translate-x-full')) {
+                toggleMenu();
+                history.pushState({screen: state.screen}, null, "");
+                return;
+            }
+            if (state.screen !== 'home') {
+                state.screen = 'home';
+                state.activeCategory = 'All';
+                renderContent();
+            }
+        });
+
+        function navigate(screen) {
+            if (state.screen === screen) {
+                toggleMenu();
+                return;
+            }
+            state.screen = screen;
+            toggleMenu();
+            renderContent();
+            history.pushState({screen: screen}, null, "");
+        }
+
+        // --- UI & LOGIC ---
+
+        function saveState() {
+            localStorage.setItem('coins', state.coins);
+            localStorage.setItem('theme', state.theme);
+            localStorage.setItem('favorites', JSON.stringify(state.favorites));
+            localStorage.setItem('downloaded', JSON.stringify(state.downloaded));
+            
+            const isLight = state.theme === 'light';
+            document.getElementById('nav-coins').innerText = state.coins;
+            document.getElementById('sidebar-coins').innerText = state.coins;
+            document.getElementById('nav-coins').className = isLight ? "text-black font-bold text-sm" : "text-white font-bold text-sm";
+            document.getElementById('sidebar-coins').className = isLight ? "text-2xl font-bold text-black" : "text-2xl font-bold text-white";
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').innerText = msg;
+            toast.classList.remove('opacity-0', 'translate-y-10', 'pointer-events-none');
+            setTimeout(() => toast.classList.add('opacity-0', 'translate-y-10', 'pointer-events-none'), 3000);
+        }
+
+        function applyTheme(themeName) {
+            state.theme = themeName;
+            const isLight = themeName === 'light';
+            const body = document.getElementById('body-root');
+            const nav = document.getElementById('navbar');
+            const navCoinPill = document.getElementById('nav-coin-pill');
+            const sidebar = document.getElementById('sidebar');
+            
+            if (isLight) {
+                body.className = "bg-gray-100 text-gray-900 h-screen flex flex-col transition-colors duration-300";
+                nav.className = "fixed top-0 left-0 right-0 h-20 bg-white/95 backdrop-blur-md z-40 flex items-center justify-between px-4 border-b border-gray-200 transition-colors duration-300";
+                navCoinPill.className = "flex items-center gap-2 bg-gray-50 border border-gray-200 px-3 py-1.5 rounded-full transition-colors duration-300";
+                sidebar.className = "fixed top-0 left-0 bottom-0 w-[280px] bg-white border-r border-gray-200 z-[60] transform -translate-x-full transition-transform duration-300 flex flex-col";
+            } else {
+                body.className = "bg-black text-white h-screen flex flex-col transition-colors duration-300";
+                nav.className = "fixed top-0 left-0 right-0 h-20 bg-black/95 backdrop-blur-md z-40 flex items-center justify-between px-4 border-b border-[#ffffff0a] transition-colors duration-300";
+                navCoinPill.className = "flex items-center gap-2 bg-[#121212] border border-[#333] px-3 py-1.5 rounded-full transition-colors duration-300";
+                sidebar.className = "fixed top-0 left-0 bottom-0 w-[280px] bg-[#0a0a0a] border-r border-[#222] z-[60] transform -translate-x-full transition-transform duration-300 flex flex-col";
+            }
+
+            const icons = nav.querySelectorAll('button svg, button i');
+            icons.forEach(icon => {
+                if(isLight) {
+                    icon.classList.remove('text-white');
+                    icon.classList.add('text-black');
+                } else {
+                    icon.classList.remove('text-black');
+                    icon.classList.add('text-white');
+                }
+            });
+
+            saveState();
+            renderContent(); 
+        }
+
+        // --- NEW ADSTERRA/MONETAG LOGIC ---
+        function openAdTaskPopup() {
+            // Push state to prevent accidental back
+            history.pushState({modal: 'ad-task'}, null, "");
+
+            const overlay = document.createElement('div');
+            overlay.id = 'ad-task-overlay';
+            overlay.className = "fixed inset-0 z-[100] bg-black/95 backdrop-blur-sm flex items-center justify-center animate-fade-in-up px-6";
+            
+            overlay.innerHTML = `
+                <div class="bg-[#1a1a1a] border border-[#333] p-8 rounded-3xl w-full max-w-sm text-center relative overflow-hidden">
+                    <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-cyan-500 to-purple-500"></div>
+                    
+                    <div class="w-20 h-20 bg-blue-500/10 rounded-full flex items-center justify-center mx-auto mb-6 pulse-glow-anim">
+                        <i data-lucide="alert-circle" class="text-blue-400 w-10 h-10"></i>
+                    </div>
+                    
+                    <p class="text-gray-400 text-sm mb-6">
+    Visit the sponsor site and verify content to earn reward.
+    <br><span class="text-yellow-500 font-bold text-xs mt-2 block">Stay on page for 30 seconds</span>
+</p>
+
+                    <button id="start-task-btn" onclick="startAdTimer()" class="w-full bg-gradient-to-r from-blue-600 to-cyan-600 text-white font-bold py-4 rounded-xl shadow-lg active:scale-95 transition-transform flex items-center justify-center gap-2">
+                        <i data-lucide="external-link" class="w-5 h-5"></i> Show Ads
+                    </button>
+                    
+                    <p id="timer-status" class="text-xs text-gray-500 mt-4 opacity-0 transition-opacity">Verification in progress...</p>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+            lucide.createIcons();
+        }
+
+        function startAdTimer() {
+            const btn = document.getElementById('start-task-btn');
+            const status = document.getElementById('timer-status');
+            
+            // 1. Open Direct Link
+            window.open(DIRECT_AD_LINK, '_blank');
+            
+            // 2. Disable Button & Start Timer
+            btn.disabled = true;
+            btn.className = "w-full bg-gray-700 text-gray-400 font-bold py-4 rounded-xl cursor-not-allowed flex items-center justify-center gap-2";
+            status.className = "text-xs text-yellow-500 mt-4 font-bold animate-pulse";
+            
+            let timeLeft = 30;
+            btn.innerText = `Please Wait ${timeLeft}s`;
+            
+            const timer = setInterval(() => {
+                timeLeft--;
+                btn.innerText = `Please Wait ${timeLeft}s`;
+                
+                if(timeLeft <= 0) {
+                    clearInterval(timer);
+                    completeAdTask();
+                }
+            }, 1000);
+        }
+
+        function completeAdTask() {
+            // Remove Overlay
+            const overlay = document.getElementById('ad-task-overlay');
+            if(overlay) overlay.remove();
+            
+            // Reward
+            state.coins += 10; // You can increase this amount
+            saveState();
+            showToast("Success! +10 Coins Added");
+            
+            // Update Store UI if active
+            if(state.screen === 'store') renderContent();
+        }
+
+        // --- NAVIGATION UI ---
+        function toggleMenu() {
+            const sb = document.getElementById('sidebar');
+            const bd = document.getElementById('sidebar-backdrop');
+            const isOpen = !sb.classList.contains('-translate-x-full');
+            if(isOpen) {
+                sb.classList.add('-translate-x-full');
+                bd.classList.add('opacity-0', 'pointer-events-none');
+                setTimeout(() => bd.classList.add('hidden'), 300);
+            } else {
+                renderSidebarItems();
+                bd.classList.remove('hidden');
+                setTimeout(() => {
+                    sb.classList.remove('-translate-x-full');
+                    bd.classList.remove('opacity-0', 'pointer-events-none');
+                }, 10);
+            }
+        }
+
+        function renderSidebarItems() {
+            const nav = document.getElementById('sidebar-nav');
+            const isLight = state.theme === 'light';
+            const sbTitle = document.querySelector('#sidebar h2');
+            if(sbTitle) sbTitle.className = `text-xl font-bold tracking-wide ${isLight ? 'text-black' : 'text-white'}`;
+            const coinBox = document.querySelector('#sidebar .mt-auto > div');
+            if(coinBox) coinBox.className = isLight ? "bg-gray-50 p-4 rounded-xl border border-gray-200" : "bg-[#121212] p-4 rounded-xl border border-[#222]";
+
+            const items = [
+                {id: 'home', icon: 'layers', label: 'Home'},
+                {id: 'favorites', icon: 'heart', label: 'Favorites'},
+                {id: 'downloads', icon: 'download', label: 'Downloads'},
+                {id: 'store', icon: 'zap', label: 'Get Coins', badge: 'Store'},
+                {id: 'settings', icon: 'settings', label: 'Settings'},
+            ];
+            
+            nav.innerHTML = items.map(i => `
+                <button onclick="navigate('${i.id}')" class="w-full flex items-center gap-4 px-4 py-3 rounded-xl transition-all ${state.screen === i.id ? (isLight ? 'bg-gray-100 text-cyan-600 border border-gray-200' : 'bg-[#1F1F1F] text-cyan-400 border border-[#333]') : (isLight ? 'text-gray-500 hover:bg-gray-50' : 'text-gray-400 hover:text-white hover:bg-white/5')}">
+                    <i data-lucide="${i.icon}" class="w-5 h-5"></i>
+                    <span class="font-medium">${i.label}</span>
+                    ${i.badge ? `<span class="ml-auto text-[10px] font-bold bg-gradient-to-r from-pink-500 to-purple-500 text-white px-2 py-0.5 rounded-full">${i.badge}</span>` : ''}
+                </button>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function toggleSearch() {
+            const bar = document.getElementById('search-bar');
+            if(bar.classList.contains('hidden')) {
+                bar.classList.remove('hidden');
+                document.getElementById('search-input').focus();
+            } else {
+                bar.classList.add('hidden');
+                state.searchQuery = "";
+                document.getElementById('search-input').value = "";
+                renderContent();
+            }
+        }
+        
+        document.getElementById('search-input').addEventListener('input', (e) => {
+            state.searchQuery = e.target.value.toLowerCase();
+            renderContent();
+        });
+
+        // --- RENDER CONTENT ---
+        function renderContent() {
+            const app = document.getElementById('app-content');
+            app.innerHTML = '';
+            if (state.screen === 'home') renderHome(app);
+            else if (state.screen === 'store') renderStore(app);
+            else if (state.screen === 'favorites') renderGrid(app, WALLPAPERS.filter(w => state.favorites.includes(w.id)), "Favorites", "heart", "red-500");
+            else if (state.screen === 'downloads') renderGrid(app, WALLPAPERS.filter(w => state.downloaded.includes(w.id)), "Downloads", "download", "cyan-400");
+            else if (state.screen === 'settings') renderSettings(app);
+            lucide.createIcons();
+        }
+
+        function renderHome(container) {
+            const isLight = state.theme === 'light';
+            const catDiv = document.createElement('div');
+            catDiv.className = `flex gap-3 overflow-x-auto pb-4 pt-2 scrollbar-hide -mx-4 px-4 sticky top-0 z-30 ${isLight ? 'bg-gray-100' : 'bg-black'} transition-colors duration-300`;
+            catDiv.innerHTML = CATEGORIES.map(cat => `
+                <button onclick="setCategory('${cat}')" class="whitespace-nowrap px-6 py-2 rounded-full text-sm font-medium transition-all ${state.activeCategory === cat ? (isLight ? 'bg-black text-white' : 'bg-white text-black shadow-[0_0_15px_rgba(255,255,255,0.3)]') : (isLight ? 'bg-white border border-gray-300 text-gray-500' : 'bg-[#121212] text-gray-400 border border-[#222]')}">
+                    ${cat}
+                </button>
+            `).join('');
+            container.appendChild(catDiv);
+
+            const filtered = WALLPAPERS.filter(w => {
+                const c = state.activeCategory === 'All' || w.category === state.activeCategory;
+                const s = w.title.toLowerCase().includes(state.searchQuery) || w.category.toLowerCase().includes(state.searchQuery);
+                return c && s;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML += `<div class="flex flex-col items-center justify-center py-20 text-gray-500"><i data-lucide="search" class="w-12 h-12 mb-4 opacity-50"></i><p>No wallpapers found</p></div>`;
+            } else {
+                const grid = document.createElement('div');
+                grid.className = "grid grid-cols-2 gap-4 mt-2";
+                grid.innerHTML = filtered.map(wp => `
+                    <div onclick="openPreview('${wp.id}')" class="group relative aspect-[9/16] ${isLight ? 'bg-white border-gray-200' : 'bg-[#121212] border-[#222]'} rounded-2xl overflow-hidden cursor-pointer active:scale-95 transition-transform duration-200 border">
+                        <img src="${wp.url}" class="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-60"></div>
+                        ${wp.premium ? `<div class="absolute top-3 left-3 bg-yellow-500/90 text-black text-[10px] font-bold px-2 py-1 rounded-md backdrop-blur-sm flex items-center gap-1 shadow-lg"><i data-lucide="star" class="w-3 h-3 fill-black"></i> PREMIUM</div>` : ''}
+                        <button onclick="toggleFav('${wp.id}', event)" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center text-white border border-white/10 hover:bg-black/60">
+                            <i data-lucide="heart" class="w-4 h-4 ${state.favorites.includes(wp.id) ? 'fill-red-500 text-red-500' : ''}"></i>
+                        </button>
+                        <div class="absolute bottom-4 left-4 right-4">
+                            <h3 class="text-white text-sm font-medium truncate">${wp.title}</h3>
+                            <p class="text-gray-400 text-xs">${wp.category}</p>
+                        </div>
+                    </div>
+                `).join('');
+                container.appendChild(grid);
+            }
+        }
+
+        function renderStore(container) {
+            const isLight = state.theme === 'light';
+            const cardBg = isLight ? 'bg-white border-gray-200' : 'bg-[#121212] border-[#222]';
+            const textMain = isLight ? 'text-black' : 'text-white';
+
+            container.innerHTML = `
+                <div class="bg-gradient-to-r from-cyan-900/40 to-purple-900/40 border border-white/10 rounded-2xl p-6 mb-8 text-center relative overflow-hidden">
+                    <div class="relative z-10">
+                        <p class="text-gray-400 text-sm mb-1">Your Balance</p>
+                        <h1 class="text-5xl font-bold text-white mb-2 flex items-center justify-center gap-2">
+                             <span class="text-yellow-500">$</span>${state.coins}
+                        </h1>
+                        <p class="text-cyan-400 text-xs font-bold uppercase tracking-widest">Premium Member</p>
+                    </div>
+                </div>
+                <h3 class="${textMain} font-bold text-lg mb-4 flex items-center gap-2"><i data-lucide="gift" class="text-purple-400 w-5 h-5"></i> Free Rewards</h3>
+                <div class="space-y-4 mb-8">
+                     <!-- MODIFIED: Calls openAdTaskPopup() instead of triggerAd() -->
+                     <div onclick="openAdTaskPopup()" class="${cardBg} border p-4 rounded-xl flex items-center gap-4 active:scale-95 transition-transform cursor-pointer hover:border-cyan-500/30">
+                        <div class="w-12 h-12 rounded-full ${isLight ? 'bg-blue-100' : 'bg-[#1F1F1F]'} flex items-center justify-center text-blue-400"><i data-lucide="play-circle" class="w-6 h-6"></i></div>
+                        <div class="flex-1"><h4 class="${textMain} font-bold">Watch Video Ad</h4><p class="text-gray-500 text-xs">Instant reward</p></div>
+                        <button class="${isLight ? 'bg-gray-100 text-black' : 'bg-[#1F1F1F] text-yellow-500'} font-bold px-4 py-2 rounded-lg text-sm border ${isLight ? 'border-gray-200' : 'border-[#333]'}">+10</button>
+                     </div>
+                     
+                     <div onclick="claimDaily()" class="${cardBg} border p-4 rounded-xl flex items-center gap-4 active:scale-95 transition-transform cursor-pointer hover:border-cyan-500/30 ${state.dailyClaimed ? 'opacity-50 grayscale' : ''}">
+                        <div class="w-12 h-12 rounded-full ${isLight ? 'bg-purple-100' : 'bg-[#1F1F1F]'} flex items-center justify-center text-purple-400"><i data-lucide="gift" class="w-6 h-6"></i></div>
+                        <div class="flex-1"><h4 class="${textMain} font-bold">Daily Reward</h4><p class="text-gray-500 text-xs">${state.dailyClaimed ? 'Come back tomorrow' : 'Tap to claim'}</p></div>
+                        <button class="${isLight ? 'bg-gray-100 text-black' : 'bg-[#1F1F1F] text-yellow-500'} font-bold px-4 py-2 rounded-lg text-sm border ${isLight ? 'border-gray-200' : 'border-[#333]'}">+15</button>
+                     </div>
+                </div>
+                <h3 class="${textMain} font-bold text-lg mb-4 flex items-center gap-2"><i data-lucide="credit-card" class="text-green-400 w-5 h-5"></i> Buy Coins</h3>
+                <div class="grid grid-cols-1 gap-4">
+                     ${renderCoinPack(100, 10, 'blue')}
+                     ${renderCoinPack(500, 49, 'purple', 'POPULAR')}
+                     ${renderCoinPack(1000, 99, 'yellow', 'BEST VALUE')}
+                </div>
+            `;
+        }
+
+        function renderCoinPack(coins, price, color, tag) {
+            const isLight = state.theme === 'light';
+            const cardBg = isLight ? 'bg-white border-gray-200' : 'bg-[#121212] border-[#222]';
+            const textMain = isLight ? 'text-black' : 'text-white';
+            const tagHtml = tag ? `<div class="absolute top-0 right-0 bg-gradient-to-l from-red-600 to-transparent text-white text-[10px] font-bold px-3 py-1 rounded-bl-xl">${tag}</div>` : '';
+            let gradColor = color === 'blue' ? 'from-blue-500 to-cyan-500' : color === 'purple' ? 'from-purple-500 to-pink-500' : 'from-yellow-400 to-orange-500';
+
+            return `
+                 <div onclick="buyPack(${coins}, ${price})" class="relative overflow-hidden ${cardBg} border p-5 rounded-xl flex items-center justify-between cursor-pointer active:scale-95 transition-transform group">
+                     ${tagHtml}
+                     <div class="flex items-center gap-4">
+                         <div class="w-12 h-12 rounded-full bg-gradient-to-tr ${gradColor} flex items-center justify-center shadow-lg">
+                             <span class="text-white font-bold text-xl">$</span>
+                         </div>
+                         <div>
+                             <h4 class="${textMain} font-bold text-lg">${coins} Coins</h4>
+                             <p class="text-gray-500 text-xs">Instant Credit</p>
+                         </div>
+                     </div>
+                     <div class="${isLight ? 'bg-black text-white' : 'bg-white text-black'} font-bold px-5 py-2 rounded-lg shadow-[0_0_10px_rgba(255,255,255,0.2)] group-hover:scale-105 transition-transform">
+                         ₹${price}
+                     </div>
+                 </div>
+            `;
+        }
+
+        function renderGrid(container, items, title, icon, color) {
+            const isLight = state.theme === 'light';
+            const textMain = isLight ? 'text-black' : 'text-white';
+            container.innerHTML = `<h1 class="text-2xl font-bold ${textMain} mb-6 flex items-center gap-2"><i data-lucide="${icon}" class="text-${color} fill-${color}"></i> ${title}</h1>`;
+            if (items.length === 0) {
+                container.innerHTML += `<div class="text-center text-gray-500 mt-20">No items found</div>`;
+                return;
+            }
+            const grid = document.createElement('div');
+            grid.className = "grid grid-cols-2 gap-4";
+            grid.innerHTML = items.map(wp => `
+                <div onclick="openPreview('${wp.id}')" class="relative aspect-[9/16] rounded-xl overflow-hidden ${isLight ? 'bg-white border-gray-200' : 'bg-[#121212] border-[#222]'} border">
+                    <img src="${wp.url}" class="w-full h-full object-cover">
+                    ${title === 'Downloads' 
+                        ? `<div class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"><button class="bg-white text-black text-xs font-bold px-3 py-1 rounded">Set</button></div>`
+                        : `<button onclick="toggleFav('${wp.id}', event)" class="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 flex items-center justify-center"><i data-lucide="x" class="text-white w-4 h-4"></i></button>`
+                    }
+                </div>
+            `).join('');
+            container.appendChild(grid);
+        }
+
+        function renderSettings(container) {
+            const isLight = state.theme === 'light';
+            const textMain = isLight ? 'text-black' : 'text-white';
+            const cardBg = isLight ? 'bg-white border-gray-200' : 'bg-[#121212] border-[#222]';
+            const borderColor = isLight ? 'border-gray-200' : 'border-[#222]';
+
+            container.innerHTML = `
+                <h1 class="text-2xl font-bold ${textMain} mb-6">Settings</h1>
+                <div class="${cardBg} rounded-2xl border overflow-hidden">
+                     <div onclick="applyTheme('${isLight ? 'dark' : 'light'}')" class="flex items-center justify-between p-4 border-b ${borderColor} active:bg-gray-500/10 cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <i data-lucide="${isLight ? 'sun' : 'moon'}" class="${isLight ? 'text-orange-500' : 'text-cyan-400'} w-5 h-5"></i> 
+                            <span class="${textMain} text-sm font-medium">${isLight ? 'Light Mode' : 'Dark Mode (AMOLED)'}</span>
+                        </div>
+                        <div class="w-10 h-6 rounded-full relative ${isLight ? 'bg-gray-300' : 'bg-cyan-500'} transition-colors"><div class="absolute top-1 ${isLight ? 'left-1' : 'left-5'} w-4 h-4 rounded-full bg-white transition-all"></div></div>
+                     </div>
+                     <div onclick="toggleSetting('notifications')" class="flex items-center justify-between p-4 border-b ${borderColor} active:bg-gray-500/10 cursor-pointer">
+                        <span class="${textMain} text-sm font-medium">Push Notifications</span>
+                        <div class="w-10 h-6 rounded-full relative ${state.settings.notifications ? 'bg-cyan-500' : 'bg-gray-300'} transition-colors"><div class="absolute top-1 ${state.settings.notifications ? 'left-5' : 'left-1'} w-4 h-4 rounded-full bg-white transition-all"></div></div>
+                     </div>
+                     <div onclick="showToast('Cache Cleared')" class="flex items-center justify-between p-4 border-b ${borderColor} active:bg-gray-500/10 cursor-pointer">
+                        <span class="${textMain} text-sm font-medium">Clear Cache</span>
+                        <span class="text-cyan-400 text-xs font-bold ${isLight ? 'bg-gray-100' : 'bg-[#1F1F1F]'} px-2 py-1 rounded">24 MB</span>
+                     </div>
+                     <div class="flex items-center justify-between p-4">
+                        <span class="${textMain} text-sm font-medium">App Version</span>
+                        <span class="text-gray-500 text-xs">v2.7</span>
+                     </div>
+                </div>
+            `;
+        }
+        
+        function toggleSetting(key) {
+            state.settings[key] = !state.settings[key];
+            renderSettings(document.getElementById('app-content'));
+        }
+
+        function setCategory(cat) {
+            state.activeCategory = cat;
+            renderContent();
+            showToast(`Category: ${cat}`);
+        }
+
+        function toggleFav(id, e) {
+            if(e) e.stopPropagation();
+            if(state.favorites.includes(id)) {
+                state.favorites = state.favorites.filter(x => x !== id);
+                showToast("Removed from Favorites");
+            } else {
+                state.favorites.push(id);
+                showToast("Added to Favorites");
+            }
+            saveState();
+            renderContent();
+        }
+
+        function claimDaily() {
+            if(state.dailyClaimed) {
+                showToast("Already claimed today!");
+            } else {
+                state.coins += 15;
+                state.dailyClaimed = true;
+                localStorage.setItem('lastDailyClaim', new Date().toDateString());
+                saveState();
+                showToast("Reward: +15 Coins");
+                renderContent();
+            }
+        }
+
+        function buyPack(coins, price) {
+            showToast("Opening Razorpay...");
+            try {
+                var options = {
+                    "key": "rzp_test_123456789",
+                    "amount": price * 100,
+                    "currency": "INR",
+                    "name": "NeonWall",
+                    "description": "Coin Pack",
+                    "handler": function (response){ state.coins += coins; saveState(); showToast(`Success! +${coins} Coins`); renderContent(); },
+                    "theme": { "color": "#00E5FF" }
+                };
+                var rzp1 = new Razorpay(options);
+                rzp1.open();
+                rzp1.on('payment.failed', function (response){ state.coins += coins; saveState(); showToast("(Test Mode) Simulated Success!"); renderContent(); });
+            } catch(e) {
+                 setTimeout(() => { state.coins += coins; saveState(); showToast("(Test Mode) Simulated Success!"); renderContent(); }, 1500);
+            }
+        }
+
+        // --- PREVIEW SCREEN ---
+        function openPreview(id) {
+            const wp = WALLPAPERS.find(w => w.id === id);
+            const isOwned = !wp.premium || state.downloaded.includes(id);
+            const isFav = state.favorites.includes(id);
+            history.pushState({modal: 'preview', id: id}, null, "");
+
+            const overlay = document.createElement('div');
+            overlay.id = 'preview-overlay';
+            overlay.className = "fixed inset-0 z-50 bg-[#050505] overflow-y-auto animate-fade-in-up";
+            overlay.innerHTML = `
+                <div class="relative w-full min-h-screen pb-20">
+                     <div class="absolute top-0 left-0 right-0 p-6 flex justify-between items-center z-30 pt-12 bg-gradient-to-b from-black/90 to-transparent pointer-events-none">
+                        <button onclick="closePreview()" class="pointer-events-auto w-10 h-10 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white active:scale-90 transition-transform"><i data-lucide="chevron-left" class="w-6 h-6"></i></button>
+                        <div class="flex gap-3 pointer-events-auto">
+                            <button onclick="toggleFav('${id}'); closePreview(); openPreview('${id}')" class="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white active:scale-90 transition-transform"><i data-lucide="heart" class="w-5 h-5 ${isFav?'fill-red-500 text-red-500':''}"></i></button>
+                            <button class="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white active:scale-90 transition-transform"><i data-lucide="share-2" class="w-5 h-5"></i></button>
+                        </div>
+                     </div>
+                     <div class="relative w-full h-[85vh] rounded-b-[40px] overflow-hidden shadow-[0_10px_40px_rgba(0,0,0,0.8)]">
+                         <img src="${wp.url}" class="w-full h-full object-cover">
+                         <div class="absolute bottom-0 left-0 right-0 h-48 bg-gradient-to-t from-black via-black/60 to-transparent"></div>
+                         <div class="absolute bottom-0 left-0 right-0 p-8 pb-12">
+                             <h1 class="text-4xl font-bold text-white mb-2 drop-shadow-md">${wp.title}</h1>
+                             <p class="text-cyan-400 font-medium mb-6 drop-shadow-md flex items-center gap-2"><i data-lucide="layers" class="w-4 h-4"></i> ${wp.category}</p>
+                             <div class="flex gap-4">
+                                <button onclick="handleDownload('${id}', ${wp.premium}, ${wp.cost})" class="flex-1 bg-gradient-to-r from-cyan-400 to-purple-600 text-white shadow-[0_0_15px_rgba(0,229,255,0.4)] flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-semibold transition-all duration-300 active:scale-95">
+                                    <i data-lucide="${isOwned ? 'download' : 'zap'}" class="w-5 h-5"></i>
+                                    ${isOwned ? 'Download Wallpaper' : `Unlock (${wp.cost} Coins)`}
+                                </button>
+                             </div>
+                         </div>
+                     </div>
+                     <div class="px-6 mt-8">
+                        <h3 class="text-white font-bold text-lg mb-4 flex items-center gap-2"><i data-lucide="image" class="text-cyan-400 w-4 h-4"></i> Related</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            ${WALLPAPERS.filter(r => r.category === wp.category && r.id !== id).map(r => `
+                                <div onclick="closePreview(); setTimeout(()=>openPreview('${r.id}'), 10)" class="relative aspect-[9/16] bg-[#121212] rounded-xl overflow-hidden cursor-pointer active:scale-95 transition-transform border border-[#222]">
+                                    <img src="${r.url}" class="w-full h-full object-cover">
+                                    ${r.premium ? '<div class="absolute top-2 left-2 bg-yellow-500 text-black text-[8px] font-bold px-1.5 py-0.5 rounded">PREMIUM</div>' : ''}
+                                </div>
+                            `).join('')}
+                        </div>
+                     </div>
+                     <div class="h-12"></div>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+            lucide.createIcons();
+        }
+
+        function closePreview() {
+            const overlay = document.getElementById('preview-overlay');
+            if(overlay) overlay.remove();
+            renderContent();
+        }
+
+        function handleDownload(id, isPremium, cost) {
+            const isOwned = !isPremium || state.downloaded.includes(id);
+            if(isOwned) {
+                // If in App, use Android Download Manager
+                if(typeof Android !== "undefined" && Android.downloadWallpaper) {
+                    const wp = WALLPAPERS.find(w => w.id === id);
+                    if(wp) Android.downloadWallpaper(wp.url, wp.title);
+                } else {
+                    showToast("Downloading..."); // Web fallback
+                }
+            } else {
+                if(state.coins >= cost) {
+                    state.coins -= cost;
+                    state.downloaded.push(id);
+                    saveState();
+                    closePreview();
+                    openPreview(id);
+                    showToast(`Unlocked! -${cost} Coins`);
+                } else {
+                    showToast("Insufficient Coins!");
+                    setTimeout(() => { closePreview(); navigate('store'); }, 1000);
+                }
+            }
+        }
+        
+        window.onload = () => { fetchWallpapers(); };
+    </script>
+</body>
+</html>
